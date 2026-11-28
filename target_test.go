@@ -33,7 +33,7 @@ func TestParseTargetTCP(t *testing.T) {
 }
 
 func TestParseTargetErrors(t *testing.T) {
-	for _, in := range []string{"0", "65536", "localhost", "db:", "db:http", "::1", "ftp://host:21"} {
+	for _, in := range []string{"0", "65536", "localhost", "db:", "db:http", "::1", "ftp://host:21", "user@db:5432"} {
 		if got, err := parseTarget(in, defaultOptions(t)); err == nil {
 			t.Errorf("parseTarget(%q) = %v, want error", in, got)
 		}
