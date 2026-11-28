@@ -404,6 +404,38 @@ func TestHTTPTargetRedactsPassword(t *testing.T) {
 	}
 }
 
+func TestUsageErrorsRedactPassword(t *testing.T) {
+	const secret = "s3cret-token"
+	cases := []string{
+		"http://user:" + secret + "@host:99999/health",
+		"http://user:" + secret + "@host:80:80/",
+		"http://user:" + secret + "@",
+		"ftp://user:" + secret + "@host/file",
+		"tcp://user:" + secret + "@db:5432",
+		"user:" + secret + "@db:5432",
+		"user:" + secret + "@db",
+	}
+	for _, raw := range cases {
+		var stdout, stderr bytes.Buffer
+		start := time.Now()
+		code := run([]string{raw, "-t", "5s"}, &stdout, &stderr)
+		if code != exitUsage {
+			t.Errorf("%s: exit %d, want %d; stderr: %s", raw, code, exitUsage, stderr.String())
+			continue
+		}
+		if time.Since(start) > time.Second {
+			t.Errorf("%s: took %v; a bad URL was retried", raw, time.Since(start))
+		}
+		out := stderr.String()
+		if strings.Contains(out, secret) {
+			t.Errorf("usage error printed the password:\n%s", out)
+		}
+		if !strings.Contains(out, "xxxxx") {
+			t.Errorf("usage error = %q, want the password redacted", out)
+		}
+	}
+}
+
 func TestRunRejectsUndialableHTTPHost(t *testing.T) {
 	srv := statusServer(t)
 	_, port, ok := strings.Cut(strings.TrimPrefix(srv.URL, "http://"), ":")

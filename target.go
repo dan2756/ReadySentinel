@@ -60,7 +60,7 @@ func parseTarget(s string, o *options) (target, error) {
 		return newHTTPTarget(s, o)
 	case strings.Contains(s, "://"):
 		scheme, _, _ := strings.Cut(s, "://")
-		return nil, fmt.Errorf("unsupported scheme %q in %q", scheme, s)
+		return nil, fmt.Errorf("unsupported scheme %q in %q", scheme, redactUserPassword(s))
 	case strings.Contains(s, "/"):
 		// "./build/done", "/tmp/ready", "out/app.sock": host:port never
 		// contains a slash, so this must be a path.
@@ -74,6 +74,12 @@ func parseTarget(s string, o *options) (target, error) {
 }
 
 func parseHostPort(s string) (target, error) {
+	// user:pass@host is not a TCP address. "user:pass@host:port" fails
+	// SplitHostPort and the error used to quote the password.
+	// "user@host:port" parses, so it was polled with that text on every line.
+	if strings.Contains(s, "@") {
+		return nil, fmt.Errorf("invalid address %q: want HOST:PORT", redactUserPassword(s))
+	}
 	host, port, err := net.SplitHostPort(s)
 	if err != nil {
 		return nil, fmt.Errorf("invalid address %q: want HOST:PORT", s)

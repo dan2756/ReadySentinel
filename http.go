@@ -33,8 +33,11 @@ type httpTarget struct {
 
 func newHTTPTarget(raw string, o *options) (target, error) {
 	u, err := url.Parse(raw)
+	// Usage errors quote the URL, and they land in the same logs as
+	// progress. Hide a password before any of those messages are built.
+	shown := redactUserPassword(raw)
 	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("invalid URL %q", raw)
+		return nil, fmt.Errorf("invalid URL %q", shown)
 	}
 	// url.Parse accepts targets that can never be dialed, or that dial a
 	// different host than the one written. A TCP target rejects a bad port
@@ -44,20 +47,14 @@ func newHTTPTarget(raw string, o *options) (target, error) {
 	if port := u.Port(); port != "" {
 		n, nerr := strconv.Atoi(port)
 		if nerr != nil || n < 1 || n > 65535 {
-			return nil, fmt.Errorf("invalid port %q in %q", port, raw)
+			return nil, fmt.Errorf("invalid port %q in %q", port, shown)
 		}
 	}
 	if host := u.Hostname(); !validHTTPHost(host) {
-		return nil, fmt.Errorf("invalid host %q in %q", host, raw)
+		return nil, fmt.Errorf("invalid host %q in %q", host, shown)
 	}
 	// Progress is written to stderr, which CI logs keep. Redact a URL
 	// password the way net/url does; the request still uses raw.
-	shown := raw
-	if u.User != nil {
-		if _, ok := u.User.Password(); ok {
-			shown = u.Redacted()
-		}
-	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DisableKeepAlives = true // every attempt should open a fresh connection
 	// The clone copies DefaultTransport's 30s dial timeout and 10s TLS
@@ -97,6 +94,33 @@ func validHTTPHost(host string) bool {
 		return false
 	}
 	return net.ParseIP(ip) != nil
+}
+
+// redactUserPassword returns raw with a URL userinfo password replaced by
+// "xxxxx". A target written without a scheme, such as "user:pass@host:port",
+// is parsed as a tcp URL so the password is still hidden. Anything that is
+// not a URL with a password is returned unchanged.
+func redactUserPassword(raw string) string {
+	if redacted, ok := redactedURL(raw); ok {
+		return redacted
+	}
+	if !strings.Contains(raw, "://") && strings.Contains(raw, "@") {
+		if redacted, ok := redactedURL("tcp://" + raw); ok {
+			return strings.TrimPrefix(redacted, "tcp://")
+		}
+	}
+	return raw
+}
+
+func redactedURL(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.User == nil {
+		return "", false
+	}
+	if _, ok := u.User.Password(); !ok {
+		return "", false
+	}
+	return u.Redacted(), true
 }
 
 func (t *httpTarget) String() string {
