@@ -60,6 +60,13 @@ func newHTTPTarget(raw string, o *options) (target, error) {
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DisableKeepAlives = true // every attempt should open a fresh connection
+	// The clone copies DefaultTransport's 30s dial timeout and 10s TLS
+	// handshake timeout. Either one ends the attempt before a longer
+	// --attempt-timeout. The request context is the only deadline.
+	tr.Dial = nil
+	tr.DialContext = nil
+	tr.TLSHandshakeTimeout = 0
+	tr.ResponseHeaderTimeout = 0
 	return &httpTarget{
 		url:      raw,
 		display:  shown,

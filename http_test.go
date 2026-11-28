@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -257,6 +258,60 @@ func TestBodyContainsSplitReads(t *testing.T) {
 	r := iotest.OneByteReader(strings.NewReader(`{"status":"green"}`))
 	if found, err := bodyContains(r, `"status":"green"`); !found || err != nil {
 		t.Errorf("bodyContains = %v, %v; want a match", found, err)
+	}
+}
+
+func TestHTTPTransportDeadlineIsTheAttempt(t *testing.T) {
+	// DefaultTransport dials with a 30s timeout and stops a TLS handshake
+	// after 10s. Cloning it used to keep both, so --attempt-timeout could
+	// not wait any longer than that.
+	tgt := newTestHTTPTarget(t, "https://example.com/health", defaultStatus)
+	tr, ok := tgt.client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport is %T", tgt.client.Transport)
+	}
+	if tr.Dial != nil || tr.DialContext != nil {
+		t.Error("dial hook is set; it must not add its own timeout")
+	}
+	if tr.TLSHandshakeTimeout != 0 {
+		t.Errorf("TLSHandshakeTimeout = %v, want 0", tr.TLSHandshakeTimeout)
+	}
+	if tr.ResponseHeaderTimeout != 0 {
+		t.Errorf("ResponseHeaderTimeout = %v, want 0", tr.ResponseHeaderTimeout)
+	}
+	if !tr.DisableKeepAlives {
+		t.Error("keep-alives still enabled")
+	}
+	if tr.Proxy == nil {
+		t.Error("proxy hook was dropped")
+	}
+
+	// A peer that accepts and then says nothing must be cut off by the
+	// attempt context, now that the transport has no shorter timer.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				io.Copy(io.Discard, c)
+				c.Close()
+			}()
+		}
+	}()
+	tgt = newTestHTTPTarget(t, "https://"+ln.Addr().String()+"/", defaultStatus)
+	start := time.Now()
+	if err := attempt(testContext(t), tgt, 200*time.Millisecond); err == nil {
+		t.Fatal("want a handshake error")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("attempt took %v, want about 200ms", elapsed)
 	}
 }
 
