@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -103,6 +104,67 @@ func TestWaitAllAnyTimeout(t *testing.T) {
 	defer cancel()
 	if pending := waitAll(ctx, []target{a, b}, cfg, nil); len(pending) != 2 {
 		t.Errorf("pending = %v, want both targets", pending)
+	}
+}
+
+// scriptedTarget returns errs in order. onCall runs at the start of each
+// check, with n starting at 1.
+type scriptedTarget struct {
+	errs   []error
+	onCall func(n int)
+	calls  int
+}
+
+func (s *scriptedTarget) String() string { return "scripted" }
+
+func (s *scriptedTarget) Check(context.Context) error {
+	s.calls++
+	if s.onCall != nil {
+		s.onCall(s.calls)
+	}
+	if s.calls <= len(s.errs) {
+		return s.errs[s.calls-1]
+	}
+	return errors.New("no more results")
+}
+
+func TestPollKeepsResultThatFinishesAsDeadlineHits(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	tgt := &scriptedTarget{
+		errs: []error{
+			errors.New("connection refused"),
+			errors.New("got 503 Service Unavailable"),
+		},
+		onCall: func(n int) {
+			if n == 2 {
+				cancel()
+			}
+		},
+	}
+	err := poll(ctx, tgt, pollConfig{interval: time.Millisecond, attemptTimeout: time.Second})
+	if err == nil || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("poll = %v, want the 503 from the attempt that finished as the deadline hit", err)
+	}
+}
+
+func TestPollKeepsPreviousErrorWhenAttemptIsCutOff(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	tgt := &scriptedTarget{
+		errs: []error{
+			errors.New("connection refused"),
+			context.DeadlineExceeded,
+		},
+		onCall: func(n int) {
+			if n == 2 {
+				cancel()
+			}
+		},
+	}
+	err := poll(ctx, tgt, pollConfig{interval: time.Millisecond, attemptTimeout: time.Second})
+	if err == nil || !strings.Contains(err.Error(), "connection refused") {
+		t.Fatalf("poll = %v, want the previous connection refused, not the cancellation", err)
 	}
 }
 

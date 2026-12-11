@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"math"
+	"net"
 	"sort"
 	"time"
 )
@@ -80,7 +82,13 @@ func poll(ctx context.Context, t target, cfg pollConfig) error {
 			return nil
 		}
 		if ctx.Err() != nil {
-			if last == nil {
+			// The wait ended during this attempt. A result the attempt
+			// actually produced (connection refused, HTTP 503, a file that
+			// is still missing) is why the target was not ready, even when
+			// it landed in the same moment as the deadline. A pure
+			// cancellation is not, so keep the previous attempt's reason
+			// instead of "context deadline exceeded".
+			if last == nil || !attemptWasCutOff(err) {
 				last = err
 			}
 			return last
@@ -96,6 +104,19 @@ func poll(ctx context.Context, t target, cfg pollConfig) error {
 		}
 		delay = nextDelay(delay, cfg.interval)
 	}
+}
+
+// attemptWasCutOff reports whether err is only the context ending the
+// attempt. A dial or request cancelled when the deadline hit wraps
+// context.DeadlineExceeded; an "i/o timeout" from the dialer is the same
+// kind of cut-off. "connection refused" and "got 503" are the target's own
+// result.
+func attemptWasCutOff(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 func attempt(ctx context.Context, t target, timeout time.Duration) error {
