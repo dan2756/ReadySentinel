@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"io"
 	"log"
@@ -455,6 +456,46 @@ func TestUsageErrorsRedactPassword(t *testing.T) {
 	}
 	if strings.Contains(stderr.String(), secret) || !strings.Contains(stderr.String(), "xxxxx") {
 		t.Errorf("flag error = %q, want the password redacted", stderr.String())
+	}
+}
+
+func TestHTTPStatusDropsControlCharacters(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		br := bufio.NewReader(c)
+		for {
+			line, err := br.ReadString('\n')
+			if err != nil || line == "\r\n" {
+				break
+			}
+		}
+		// A carriage return redraws the timeout line from column zero, and
+		// an escape can clear the screen. Both arrive in the reason phrase.
+		io.WriteString(c, "HTTP/1.1 503 bad\r\x1b[2Jready after 0s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+	}()
+
+	tgt := newTestHTTPTarget(t, "http://"+ln.Addr().String()+"/", defaultStatus)
+	err = tgt.Check(testContext(t))
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if strings.Contains(err.Error(), "\r") || strings.Contains(err.Error(), "\x1b") {
+		t.Errorf("err = %q, want control characters removed", err)
+	}
+	if !strings.Contains(err.Error(), "503") {
+		t.Errorf("err = %q, want the status code", err)
+	}
+	if strings.ContainsAny(reason(err), "\r\n\x1b") {
+		t.Errorf("reason = %q, want a single plain line", reason(err))
 	}
 }
 

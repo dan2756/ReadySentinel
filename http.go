@@ -201,7 +201,10 @@ func (t *httpTarget) Check(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	if !t.status.contains(resp.StatusCode) {
-		return fmt.Errorf("got %s", resp.Status)
+		// The reason phrase is server-controlled and is printed in the
+		// timeout line. A carriage return redraws that line, and an escape
+		// can clear the screen, so either one can look like success.
+		return fmt.Errorf("got %s", singleLine(resp.Status))
 	}
 	if t.contains != "" {
 		found, err := bodyContains(resp.Body, t.contains)
@@ -289,4 +292,16 @@ func (r *statusRange) Set(s string) error {
 
 func (r statusRange) contains(code int) bool {
 	return code >= r.lo && code <= r.hi
+}
+
+// singleLine replaces ASCII control characters with spaces. Status text is
+// shown inside one progress line; a raw CR or ESC would change the terminal
+// instead of being read as part of the message.
+func singleLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s)
 }
