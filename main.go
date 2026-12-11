@@ -125,7 +125,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func usageError(w io.Writer, err error) int {
-	fmt.Fprintf(w, "waitfor: %v\nTry 'waitfor --help' for more information.\n", err)
+	// Flag errors quote the raw value, so a URL that never reached the
+	// target parser can still carry a password. Redact again here; a
+	// password that was already replaced stays "xxxxx".
+	fmt.Fprintf(w, "waitfor: %s\nTry 'waitfor --help' for more information.\n", redactPasswords(err.Error()))
 	return exitUsage
 }
 
