@@ -414,6 +414,17 @@ func TestUsageErrorsRedactPassword(t *testing.T) {
 		"tcp://user:" + secret + "@db:5432",
 		"user:" + secret + "@db:5432",
 		"user:" + secret + "@db",
+		// url.Parse rejects these, and the raw text used to be quoted with
+		// the password still in it.
+		"http://user:" + secret + "@host/%zz",
+		"http://user:" + secret + "@host/%",
+		"http://user:" + secret + "%zz@host/health",
+		"http://user:my " + secret + "@host/health",
+		"ftp://user:" + secret + "@host/%zz",
+		"user:" + secret + "%zz@db:5432",
+		"tcp://user:" + secret + "%2g@db:5432",
+		"http://user:" + secret + "@host:80:80/%zz",
+		"http://user:" + secret + "@[::1]/health\n",
 	}
 	for _, raw := range cases {
 		var stdout, stderr bytes.Buffer
@@ -433,6 +444,17 @@ func TestUsageErrorsRedactPassword(t *testing.T) {
 		if !strings.Contains(out, "xxxxx") {
 			t.Errorf("usage error = %q, want the password redacted", out)
 		}
+	}
+
+	// The flag package quotes a bad flag value itself, so a URL passed as
+	// a duration never reaches the target parser.
+	var stdout, stderr bytes.Buffer
+	raw := "http://user:" + secret + "@host/%zz"
+	if code := run([]string{"-t", raw}, &stdout, &stderr); code != exitUsage {
+		t.Fatalf("-t %s: exit %d, want %d; stderr: %s", raw, code, exitUsage, stderr.String())
+	}
+	if strings.Contains(stderr.String(), secret) || !strings.Contains(stderr.String(), "xxxxx") {
+		t.Errorf("flag error = %q, want the password redacted", stderr.String())
 	}
 }
 

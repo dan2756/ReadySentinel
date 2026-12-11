@@ -100,6 +100,10 @@ func validHTTPHost(host string) bool {
 // "xxxxx". A target written without a scheme, such as "user:pass@host:port",
 // is parsed as a tcp URL so the password is still hidden. Anything that is
 // not a URL with a password is returned unchanged.
+//
+// url.Parse gives up on a bad escape, a space, or a control character, and
+// those strings are exactly what usage errors quote. The password is still
+// replaced when the URL cannot be parsed.
 func redactUserPassword(raw string) string {
 	if redacted, ok := redactedURL(raw); ok {
 		return redacted
@@ -109,7 +113,62 @@ func redactUserPassword(raw string) string {
 			return strings.TrimPrefix(redacted, "tcp://")
 		}
 	}
+	if redacted, ok := redactUserinfoLiteral(raw); ok {
+		return redacted
+	}
 	return raw
+}
+
+// redactPasswords returns s with every URL userinfo password replaced by
+// "xxxxx", including a URL quoted inside a larger error. The flag package
+// builds those itself ("invalid value \"http://user:pass@host\" for flag -t"),
+// so the target parser never sees them.
+func redactPasswords(s string) string {
+	start := 0
+	if i := strings.Index(s, "://"); i >= 0 {
+		start = i
+		for start > 0 && isSchemeByte(s[start-1]) {
+			start--
+		}
+	}
+	redacted, ok := redactUserinfoLiteral(s[start:])
+	if !ok {
+		return s
+	}
+	return s[:start] + redacted
+}
+
+func isSchemeByte(c byte) bool {
+	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'
+}
+
+// redactUserinfoLiteral replaces the password in a URL-shaped string without
+// parsing it. The password is everything between the first colon of the
+// userinfo and the last '@' before the path, which is where url.Parse splits
+// even when the rest of the URL is invalid. '?' and '#' end the authority
+// the same way they do in url.Parse, which cuts them off before reading
+// userinfo.
+func redactUserinfoLiteral(raw string) (string, bool) {
+	rest := raw
+	prefix := ""
+	if i := strings.Index(raw, "://"); i >= 0 {
+		prefix = raw[:i+3]
+		rest = raw[i+3:]
+	}
+	cut := len(rest)
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		cut = i
+	}
+	at := strings.LastIndex(rest[:cut], "@")
+	if at <= 0 {
+		return "", false
+	}
+	userinfo := rest[:at]
+	colon := strings.IndexByte(userinfo, ':')
+	if colon < 0 {
+		return "", false
+	}
+	return prefix + userinfo[:colon+1] + "xxxxx" + rest[at:], true
 }
 
 func redactedURL(raw string) (string, bool) {
