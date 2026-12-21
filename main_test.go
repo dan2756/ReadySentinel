@@ -125,6 +125,20 @@ func TestRunRejectsTinyTimeout(t *testing.T) {
 	}
 }
 
+func TestRunGoneOnPortIsUsageError(t *testing.T) {
+	ln := listen(t)
+	var stdout, stderr bytes.Buffer
+	// --gone used to be ignored for a TCP target, so an open port made
+	// waitfor exit 0 immediately instead of waiting for the port to close.
+	code := run([]string{"--gone", ln.Addr().String(), "-t", "200ms"}, &stdout, &stderr)
+	if code != exitUsage {
+		t.Fatalf("exit %d, want %d; stderr: %s", code, exitUsage, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "--gone requires a file target") {
+		t.Errorf("stderr = %q, want a --gone usage error", stderr.String())
+	}
+}
+
 func TestRunUsageErrors(t *testing.T) {
 	for _, args := range [][]string{
 		{},
@@ -132,6 +146,9 @@ func TestRunUsageErrors(t *testing.T) {
 		{"not-a-target"},
 		{"-t", "soon", "5432"},
 		{"-i", "0", "5432"},
+		{"--gone", "5432"},
+		{"--contains", "ready", "5432"},
+		{"--status", "200", "5432"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := run(args, &stdout, &stderr); code != exitUsage {

@@ -46,6 +46,51 @@ func TestParseTargetsEmpty(t *testing.T) {
 	}
 }
 
+func TestParseTargetsRejectUnmatchedFlags(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--gone", "127.0.0.1:8080"}, "--gone requires a file target"},
+		{[]string{"--gone", "pid", "1"}, "--gone requires a file target"},
+		{[]string{"--nonempty", "localhost:5432"}, "--nonempty requires a file target"},
+		{[]string{"--contains", "ready", "db:5432"}, "--contains requires an HTTP target"},
+		{[]string{"--contains", "", "./ready"}, "--contains requires an HTTP target"},
+		{[]string{"--status", "200", "db:5432"}, "--status requires an HTTP target"},
+		{[]string{"--status", "200-399", "file", "done"}, "--status requires an HTTP target"},
+	}
+	for _, tt := range cases {
+		o, err := parseArgs(tt.args)
+		if err != nil {
+			t.Errorf("parseArgs(%q): %v", tt.args, err)
+			continue
+		}
+		_, err = parseTargets(o.words, o)
+		if err == nil || err.Error() != tt.want {
+			t.Errorf("parseTargets(%q) err = %v, want %q", tt.args, err, tt.want)
+		}
+	}
+
+	// Mixed waits still apply each flag to the matching kind.
+	ok := [][]string{
+		{"--gone", "./deploy.lock", "db:5432"},
+		{"--nonempty", "file", "ready", "http://localhost/health"},
+		{"--status", "200", "http://localhost/health", "db:5432"},
+		{"--contains", "ok", "https://localhost/health", "./ready"},
+		{"db:5432"},
+	}
+	for _, args := range ok {
+		o, err := parseArgs(args)
+		if err != nil {
+			t.Errorf("parseArgs(%q): %v", args, err)
+			continue
+		}
+		if _, err := parseTargets(o.words, o); err != nil {
+			t.Errorf("parseTargets(%q): %v", args, err)
+		}
+	}
+}
+
 func TestTCPTarget(t *testing.T) {
 	ln := listen(t)
 	tgt := &tcpTarget{addr: ln.Addr().String()}

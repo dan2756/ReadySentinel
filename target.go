@@ -47,7 +47,36 @@ func parseTargets(words []string, o *options) ([]target, error) {
 	if len(ts) == 0 {
 		return nil, errors.New("nothing to wait for")
 	}
+	if err := checkTargetFlags(ts, o); err != nil {
+		return nil, err
+	}
 	return ts, nil
+}
+
+// checkTargetFlags rejects flags that cannot affect any of the parsed
+// targets. --gone on a TCP port used to be ignored, so "waitfor --gone
+// :8080" succeeded as soon as the port was open.
+func checkTargetFlags(ts []target, o *options) error {
+	var hasFile, hasHTTP bool
+	for _, t := range ts {
+		switch t.(type) {
+		case *fileTarget:
+			hasFile = true
+		case *httpTarget:
+			hasHTTP = true
+		}
+	}
+	switch {
+	case o.gone && !hasFile:
+		return errors.New("--gone requires a file target")
+	case o.nonempty && !hasFile:
+		return errors.New("--nonempty requires a file target")
+	case o.containsSet && !hasHTTP:
+		return errors.New("--contains requires an HTTP target")
+	case o.statusSet && !hasHTTP:
+		return errors.New("--status requires an HTTP target")
+	}
+	return nil
 }
 
 // parseTarget works out what kind of target s describes.

@@ -19,10 +19,12 @@ type options struct {
 	help           bool
 	version        bool
 
-	status   statusRange // accepted HTTP status codes
-	contains string      // HTTP bodies must contain this
-	nonempty bool        // file targets must have content
-	gone     bool        // file targets must disappear
+	status      statusRange // accepted HTTP status codes
+	statusSet   bool        // --status was given
+	contains    string      // HTTP bodies must contain this
+	containsSet bool        // --contains was given
+	nonempty    bool        // file targets must have content
+	gone        bool        // file targets must disappear
 
 	words   []string // positional arguments that describe targets
 	command []string // what to run once ready, from after "--"
@@ -101,6 +103,15 @@ func parseArgs(args []string) (*options, error) {
 			args = args[1:]
 		}
 	}
+
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "status":
+			o.statusSet = true
+		case "contains":
+			o.containsSet = true
+		}
+	})
 
 	if o.interval <= 0 {
 		return nil, errors.New("--interval must be greater than zero")
