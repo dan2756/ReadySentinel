@@ -49,6 +49,8 @@ Flags:
       --contains TEXT      HTTP response body must contain TEXT
       --nonempty           file targets must not be empty
       --gone               wait for file targets to disappear instead
+                           --status and --contains need an HTTP target;
+                           --nonempty and --gone need a file target
   -q, --quiet              don't print progress to stderr
   -h, --help               show this help
       --version            print the version

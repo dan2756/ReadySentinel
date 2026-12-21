@@ -82,7 +82,10 @@ hammer a service that is still starting. Each attempt is cut off after
 hung network mount) from stalling a poll for minutes.
 
 `--status`, `--contains`, `--nonempty` and `--gone` apply to every target of
-the matching kind.
+the matching kind. `--status` and `--contains` need at least one HTTP target;
+`--nonempty` and `--gone` need at least one file target. Passing one of those
+flags when nothing of that kind is being waited for is a usage error, so
+`waitfor --gone :8080` does not succeed just because the port is open.
 
 ### HTTP targets
 
