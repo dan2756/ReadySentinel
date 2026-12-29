@@ -116,6 +116,11 @@ func parseArgs(args []string) (*options, error) {
 	if o.interval <= 0 {
 		return nil, errors.New("--interval must be greater than zero")
 	}
+	if o.attemptTimeout <= 0 {
+		// 0 used to mean "no per-attempt limit", so a hung dial or HTTP
+		// request occupied the wait until --timeout and never retried.
+		return nil, errors.New("--attempt-timeout must be greater than zero")
+	}
 	if o.containsSet && o.contains == "" {
 		// An empty value used to skip the body check, so --contains "$TEXT"
 		// succeeded on status alone when TEXT was unset.

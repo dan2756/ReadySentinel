@@ -135,6 +135,19 @@ func TestParseDuration(t *testing.T) {
 	}
 }
 
+func TestParseArgsZeroAttemptTimeout(t *testing.T) {
+	if _, err := parseArgs([]string{"--attempt-timeout", "0", "5432"}); err == nil {
+		t.Error("--attempt-timeout 0: want error")
+	}
+	o, err := parseArgs([]string{"--attempt-timeout", "2s", "5432"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.attemptTimeout != 2*time.Second {
+		t.Errorf("attemptTimeout = %v, want 2s", o.attemptTimeout)
+	}
+}
+
 func TestParseArgsEmptyContains(t *testing.T) {
 	if _, err := parseArgs([]string{"--contains", "", "http://localhost/health"}); err == nil {
 		t.Error("empty --contains: want error")
