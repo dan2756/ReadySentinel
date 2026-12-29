@@ -370,6 +370,14 @@ func TestRunHTTP(t *testing.T) {
 		t.Errorf("/ok --contains nope: exit %d, want %d", code, exitTimeout)
 	}
 	stderr.Reset()
+	// An empty value used to skip the body check, so this returned 0.
+	if code := run([]string{srv.URL + "/ok", "--contains", "", "-t", "1s"}, &stdout, &stderr); code != exitUsage {
+		t.Errorf("/ok --contains empty: exit %d, want %d; stderr: %s", code, exitUsage, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "--contains must not be empty") {
+		t.Errorf("/ok --contains empty: stderr = %q", stderr.String())
+	}
+	stderr.Reset()
 	if code := run([]string{srv.URL + "/ok", "--status", "2xx"}, &stdout, &stderr); code != exitUsage {
 		t.Errorf("--status 2xx: exit %d, want %d", code, exitUsage)
 	}

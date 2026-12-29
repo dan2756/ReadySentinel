@@ -116,6 +116,11 @@ func parseArgs(args []string) (*options, error) {
 	if o.interval <= 0 {
 		return nil, errors.New("--interval must be greater than zero")
 	}
+	if o.containsSet && o.contains == "" {
+		// An empty value used to skip the body check, so --contains "$TEXT"
+		// succeeded on status alone when TEXT was unset.
+		return nil, errors.New("--contains must not be empty")
+	}
 	if o.nonempty && o.gone {
 		return nil, errors.New("--nonempty and --gone cannot be combined")
 	}

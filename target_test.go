@@ -55,7 +55,7 @@ func TestParseTargetsRejectUnmatchedFlags(t *testing.T) {
 		{[]string{"--gone", "pid", "1"}, "--gone requires a file target"},
 		{[]string{"--nonempty", "localhost:5432"}, "--nonempty requires a file target"},
 		{[]string{"--contains", "ready", "db:5432"}, "--contains requires an HTTP target"},
-		{[]string{"--contains", "", "./ready"}, "--contains requires an HTTP target"},
+		{[]string{"--contains", "ready", "./ready"}, "--contains requires an HTTP target"},
 		{[]string{"--status", "200", "db:5432"}, "--status requires an HTTP target"},
 		{[]string{"--status", "200-399", "file", "done"}, "--status requires an HTTP target"},
 	}
