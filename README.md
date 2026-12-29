@@ -78,8 +78,9 @@ would mean "wait forever", the same as `--timeout 0`.
 After each failed attempt the delay grows by half, up to four times
 `--interval` (500ms, 750ms, 1.1s, 1.7s, 2s, 2s, …), so a long wait doesn't
 hammer a service that is still starting. Each attempt is cut off after
-`--attempt-timeout`, which keeps a firewalled host (or a file check on a
-hung network mount) from stalling a poll for minutes.
+`--attempt-timeout`, which must be greater than zero and keeps a
+firewalled host (or a file check on a hung network mount) from stalling a
+poll for minutes.
 
 `--status`, `--contains`, `--nonempty` and `--gone` apply to every target of
 the matching kind. `--status` and `--contains` need at least one HTTP target;

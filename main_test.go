@@ -125,6 +125,21 @@ func TestRunRejectsTinyTimeout(t *testing.T) {
 	}
 }
 
+func TestRunRejectsZeroAttemptTimeout(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	start := time.Now()
+	code := run([]string{"--attempt-timeout", "0", "127.0.0.1:1"}, &stdout, &stderr)
+	if code != exitUsage {
+		t.Fatalf("exit %d, want %d; stderr: %s", code, exitUsage, stderr.String())
+	}
+	if time.Since(start) > time.Second {
+		t.Fatal("zero attempt timeout waited instead of failing")
+	}
+	if !strings.Contains(stderr.String(), "--attempt-timeout must be greater than zero") {
+		t.Errorf("stderr = %q, want a zero attempt-timeout error", stderr.String())
+	}
+}
+
 func TestRunGoneOnPortIsUsageError(t *testing.T) {
 	ln := listen(t)
 	var stdout, stderr bytes.Buffer
@@ -146,6 +161,7 @@ func TestRunUsageErrors(t *testing.T) {
 		{"not-a-target"},
 		{"-t", "soon", "5432"},
 		{"-i", "0", "5432"},
+		{"--attempt-timeout", "0", "5432"},
 		{"--gone", "5432"},
 		{"--contains", "ready", "5432"},
 		{"--contains", "", "http://127.0.0.1/"},
