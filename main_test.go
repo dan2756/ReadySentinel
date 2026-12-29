@@ -159,6 +159,7 @@ func TestRunUsageErrors(t *testing.T) {
 		{},
 		{"--bogus", "5432"},
 		{"not-a-target"},
+		{"127.0.0.1:+80"},
 		{"-t", "soon", "5432"},
 		{"-i", "0", "5432"},
 		{"--attempt-timeout", "0", "5432"},
