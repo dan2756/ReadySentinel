@@ -148,6 +148,7 @@ func TestRunUsageErrors(t *testing.T) {
 		{"-i", "0", "5432"},
 		{"--gone", "5432"},
 		{"--contains", "ready", "5432"},
+		{"--contains", "", "http://127.0.0.1/"},
 		{"--status", "200", "5432"},
 	} {
 		var stdout, stderr bytes.Buffer

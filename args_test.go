@@ -134,3 +134,16 @@ func TestParseDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestParseArgsEmptyContains(t *testing.T) {
+	if _, err := parseArgs([]string{"--contains", "", "http://localhost/health"}); err == nil {
+		t.Error("empty --contains: want error")
+	}
+	o, err := parseArgs([]string{"--contains", "ok", "http://localhost/health"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.containsSet || o.contains != "ok" {
+		t.Errorf("contains = %q set=%v", o.contains, o.containsSet)
+	}
+}
