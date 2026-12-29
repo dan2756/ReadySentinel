@@ -113,7 +113,13 @@ func parseHostPort(s string) (target, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid address %q: want HOST:PORT", s)
 	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+	// Atoi accepts a leading plus, so "db:+5432" used to wait on port 5432
+	// and the progress line kept the plus. Bare ports already require digits.
+	if !isDigits(port) {
+		return nil, fmt.Errorf("invalid port %q in %q", port, s)
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
 		return nil, fmt.Errorf("invalid port %q in %q", port, s)
 	}
 	if host == "" {
